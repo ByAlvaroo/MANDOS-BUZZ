@@ -283,7 +283,8 @@ function onMotion(e){
   // Móvil plano, pantalla hacia arriba y la parte de arriba apuntando a la tele (como un Wiimote)
   wstate.a = [r3(px/G), r3(pz/G), r3(-py/G)];
   if(rr){
-    var pitch = rr.beta||0, yaw = rr.alpha||0, roll = -(rr.gamma||0);
+    // Ojo: los navegadores (Chrome/Firefox Android, Safari iOS) dan rotationRate con alpha = eje X, beta = eje Y, gamma = eje Z
+    var pitch = rr.alpha||0, yaw = rr.gamma||0, roll = -(rr.beta||0);
     if(invX) yaw = -yaw;
     if(invY) pitch = -pitch;
     wstate.g = [r3(pitch), r3(yaw), r3(roll)];
@@ -292,7 +293,7 @@ function onMotion(e){
   var now = performance.now(), dt = ori.t ? (now - ori.t)/1000 : 0; ori.t = now;
   if(dt > 0.1) dt = 0.1;
   if(rr && dt > 0){
-    var D = Math.PI/180, wx = (rr.beta||0)*D, wy = (rr.gamma||0)*D, wz = (rr.alpha||0)*D;
+    var D = Math.PI/180, wx = (rr.alpha||0)*D, wy = (rr.beta||0)*D, wz = (rr.gamma||0)*D;  // alpha=X, beta=Y, gamma=Z (como lo dan los navegadores)
     var ang = Math.sqrt(wx*wx+wy*wy+wz*wz)*dt;
     if(ang > 1e-9){
       var k = Math.sin(ang/2)/(ang/dt), dq = [Math.cos(ang/2), wx*k, wy*k, wz*k], q = quat;
