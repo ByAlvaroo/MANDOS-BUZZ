@@ -255,13 +255,26 @@ var isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform 
 var invX = ls("invX","0")==="1", invY = ls("invY","0")==="1";
 var lastSend = 0, motionOn = false, motionCount = 0;
 var ori = {t:0}, quat = [1,0,0,0];  // orientación completa del móvil (cuaternión w,x,y,z)
+// Orientación absoluta (Android combina giroscopio + gravedad + brújula): no se desvía y no se pierde al salir y volver
+var absQuat = null, absTime = 0;
+function eulerToQuat(alpha, beta, gamma){ // convención W3C (Z-X'-Y''), del móvil a la Tierra (este, norte, arriba)
+  var D = Math.PI/180, x = (beta||0)*D, y = (gamma||0)*D, z = (alpha||0)*D;
+  var cX = Math.cos(x/2), cY = Math.cos(y/2), cZ = Math.cos(z/2), sX = Math.sin(x/2), sY = Math.sin(y/2), sZ = Math.sin(z/2);
+  return [cX*cY*cZ - sX*sY*sZ, sX*cY*cZ - cX*sY*sZ, cX*sY*cZ + sX*cY*sZ, cX*cY*sZ + sX*sY*cZ];
+}
+function onAbsOrientation(e){
+  if(e.alpha === null || e.alpha === undefined) return;
+  if(e.type === "deviceorientation" && !e.absolute) return;
+  absQuat = eulerToQuat(e.alpha, e.beta, e.gamma); absTime = performance.now();
+}
 function wsend(force){
   var now = performance.now();
   if(!force && now - lastSend < 14) return;
   lastSend = now;
-  if(conn && conn.open){ try{ conn.send({t:"w", p:player, k:"wii", b1:wstate.b1, b2:wstate.b2, h:wstate.h, a:wstate.a, g:wstate.g, q:quat.map(function(v){ return Math.round(v*10000)/10000; })}); }catch(e){} }
+  if(conn && conn.open){ try{ conn.send({t:"w", p:player, k:"wii", b1:wstate.b1, b2:wstate.b2, h:wstate.h, a:wstate.a, g:wstate.g, q:(useAbs() ? absQuat : quat).map(function(v){ return Math.round(v*10000)/10000; }), abs: useAbs() ? 1 : 0}); }catch(e){} }
 }
 function r3(v){ return Math.round(v*1000)/1000; }
+function useAbs(){ return !!absQuat && (performance.now() - absTime) < 500; }
 function onMotion(e){
   var ag = e.accelerationIncludingGravity, rr = e.rotationRate;
   if(!ag) return;
@@ -294,18 +307,23 @@ function onMotion(e){
   wsend(false);
 }
 function startMotion(){
-  var go = function(){ if(!motionOn){ window.addEventListener("devicemotion", onMotion); motionOn = true; } };
+  var go = function(){ if(!motionOn){
+    window.addEventListener("devicemotion", onMotion);
+    window.addEventListener("deviceorientationabsolute", onAbsOrientation);
+    window.addEventListener("deviceorientation", onAbsOrientation);
+    motionOn = true; } };
   try{
     if(typeof DeviceMotionEvent !== "undefined" && typeof DeviceMotionEvent.requestPermission === "function"){
       DeviceMotionEvent.requestPermission().then(function(r){ if(r === "granted") go(); else motionMsg("Permiso de movimiento denegado"); }).catch(function(){ motionMsg("Sin permiso de movimiento"); });
     } else go();
   }catch(e){ motionMsg("Sensores no disponibles"); }
 }
-function stopMotion(){ if(motionOn){ window.removeEventListener("devicemotion", onMotion); motionOn = false; } }
+function stopMotion(){ if(motionOn){ window.removeEventListener("devicemotion", onMotion);
+  window.removeEventListener("deviceorientationabsolute", onAbsOrientation); window.removeEventListener("deviceorientation", onAbsOrientation); motionOn = false; } }
 function motionMsg(t){ document.getElementById("motion").textContent = t; }
 setInterval(function(){
   if(document.getElementById("wpad").classList.contains("on")){
-    motionMsg(motionCount > 0 ? "Sensores: activos · " + motionCount + " Hz" : "Sensores: sin datos (¿navegador sin permiso?)");
+    motionMsg(motionCount > 0 ? "Sensores: activos · " + motionCount + " Hz · " + (useAbs() ? "orientación absoluta" : "solo giroscopio") : "Sensores: sin datos (¿navegador sin permiso?)");
     motionCount = 0;
     if(!motionOn) wsend(true);
   }
