@@ -240,7 +240,7 @@ function leave(){
   Object.keys(held).forEach(function(b){ if(held[b]) send(b,false); held[b]=false; });
   if(conn){ try{ conn.close(); }catch(e){} } conn = null;
   if(wakeLock){ try{ wakeLock.release(); }catch(e){} wakeLock = null; }
-  stopMotion(); wstate.b1 = 0; wstate.b2 = 0; wstate.h = 0;
+  stopMotion(); if(window.releaseDpad) releaseDpad(); wstate.b1 = 0; wstate.b2 = 0; wstate.h = 0;
   show("join");
 }
 document.getElementById("exit").addEventListener("click", leave);
@@ -311,7 +311,7 @@ setInterval(function(){
   }
 }, 1000);
 var wheld = {};
-document.querySelectorAll("[data-w]").forEach(function(el){
+document.querySelectorAll("[data-w]:not(.dpad .wb)").forEach(function(el){
   var w = el.dataset.w, bit = WBITS[w];
   function down(e){ e.preventDefault(); if(wheld[w]) return; wheld[w]=true; el.classList.add("press");
     if(bit[0]===1) wstate.b1 |= bit[1]; else wstate.b2 |= bit[1]; buzz(w==="a"||w==="b"?18:10); wsend(true); }
@@ -321,6 +321,38 @@ document.querySelectorAll("[data-w]").forEach(function(el){
   el.addEventListener("pointerup", up); el.addEventListener("pointercancel", up); el.addEventListener("lostpointercapture", up);
   el.addEventListener("contextmenu", function(e){ e.preventDefault(); });
 });
+
+// Cruceta: se lee la dirección según dónde está el dedo, así al deslizarlo de una flecha a otra
+// se suelta la anterior y se pulsa la nueva (también diagonales).
+(function(){
+  var pad = document.querySelector(".dpad"), dirs = {up:false, down:false, left:false, right:false}, active = {};
+  function setDir(name, on){
+    if(dirs[name] === on) return; dirs[name] = on;
+    var bit = WBITS[name], el = pad.querySelector('[data-w="'+name+'"]');
+    if(on){ wstate.b1 |= bit[1]; el.classList.add("press"); buzz(8); } else { wstate.b1 &= ~bit[1]; el.classList.remove("press"); }
+  }
+  function update(){
+    var want = {up:false, down:false, left:false, right:false};
+    var r = pad.getBoundingClientRect(), cx = r.left + r.width/2, cy = r.top + r.height/2, rad = r.width/2;
+    Object.keys(active).forEach(function(id){
+      var pt = active[id], dx = pt.x - cx, dy = pt.y - cy, d = Math.hypot(dx, dy);
+      if(d < rad*0.15 || d > rad*1.6) return;              // centro muerto o dedo muy lejos
+      var ang = Math.atan2(dy, dx) * 180 / Math.PI;          // 0 = derecha, 90 = abajo
+      var sector = Math.round(((ang + 360) % 360) / 45) % 8; // 8 direcciones
+      var map = [["right"],["right","down"],["down"],["down","left"],["left"],["left","up"],["up"],["up","right"]];
+      map[sector].forEach(function(n){ want[n] = true; });
+    });
+    var changed = false;
+    Object.keys(want).forEach(function(n){ if(dirs[n] !== want[n]){ setDir(n, want[n]); changed = true; } });
+    if(changed) wsend(true);
+  }
+  pad.addEventListener("pointerdown", function(e){ e.preventDefault(); try{ pad.setPointerCapture(e.pointerId); }catch(_){} active[e.pointerId] = {x:e.clientX, y:e.clientY}; update(); });
+  pad.addEventListener("pointermove", function(e){ if(!active[e.pointerId]) return; e.preventDefault(); active[e.pointerId] = {x:e.clientX, y:e.clientY}; update(); });
+  function end(e){ if(!active[e.pointerId]) return; delete active[e.pointerId]; update(); }
+  pad.addEventListener("pointerup", end); pad.addEventListener("pointercancel", end); pad.addEventListener("lostpointercapture", end);
+  pad.addEventListener("contextmenu", function(e){ e.preventDefault(); });
+  window.releaseDpad = function(){ active = {}; update(); };
+})();
 
 function keepAwake(){
   try{ if("wakeLock" in navigator) navigator.wakeLock.request("screen").then(function(l){ wakeLock = l; }).catch(function(){}); }catch(e){}
