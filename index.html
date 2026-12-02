@@ -266,6 +266,7 @@ function onAbsOrientation(e){
   if(e.alpha === null || e.alpha === undefined) return;
   if(e.type === "deviceorientation" && !e.absolute) return;
   absQuat = eulerToQuat(e.alpha, e.beta, e.gamma); absTime = performance.now();
+  wsend(false);   // también se envía con cada cambio de orientación (más fluido)
 }
 function wsend(force){
   var now = performance.now();
