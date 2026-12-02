@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<title>Mando Buzz</title>
+<title>Mandos</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#111">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -51,6 +51,31 @@
   #green{background:linear-gradient(180deg,#7be07b,#1f9e35)}
   #yellow{background:linear-gradient(180deg,#fff17a,#e5c400)}
   .cols{width:100%;flex:1;display:flex;flex-direction:column;gap:2.2vh;justify-content:center;max-height:52vh}
+  .types{display:grid;grid-template-columns:1fr 1fr;gap:10px;width:100%;margin-bottom:22px}
+  .ty{padding:14px 8px;border-radius:14px;border:2px solid #333;background:#1a1a20;text-align:center;font-weight:600;color:#bbb}
+  .ty small{display:block;font-weight:400;font-size:12px;opacity:.7;margin-top:3px}
+  .ty.sel{border-color:#4aa3ff;color:#fff;background:#10243a;box-shadow:0 0 14px rgba(74,163,255,.45)}
+  #wpad{justify-content:space-between;padding-top:calc(env(safe-area-inset-top) + 14px);padding-bottom:calc(env(safe-area-inset-bottom) + 14px)}
+  .wbody{flex:1;width:min(100%,300px);margin:12px 0 0;border-radius:46px;background:linear-gradient(180deg,#fbfbfd,#d9dbe2);
+    box-shadow:inset 0 -6px 16px rgba(0,0,0,.18),0 10px 40px rgba(0,0,0,.6);display:flex;flex-direction:column;align-items:center;justify-content:space-around;padding:3.5vh 0}
+  .wb{border:none;color:#6b6f7a;font-weight:700;font-family:inherit;transition:transform .05s,filter .05s}
+  .wb.press{transform:scale(.94);filter:brightness(.85)}
+  .dpad{position:relative;width:min(40vw,150px);aspect-ratio:1}
+  .dpad .wb{position:absolute;background:#33363d;width:34%;height:34%;font-size:0}
+  .dpad .u{left:33%;top:0;border-radius:8px 8px 0 0}.dpad .d{left:33%;bottom:0;border-radius:0 0 8px 8px}
+  .dpad .l{left:0;top:33%;border-radius:8px 0 0 8px}.dpad .r{right:0;top:33%;border-radius:0 8px 8px 0}
+  .dpad .c{position:absolute;left:33%;top:33%;width:34%;height:34%;background:#33363d}
+  #wA{width:min(28vw,110px);aspect-ratio:1;border-radius:50%;background:radial-gradient(circle at 40% 35%,#fff,#d4d6dc);
+    box-shadow:0 5px 0 #a7aab3,0 8px 14px rgba(0,0,0,.25);font-size:34px}
+  #wB{width:78%;height:min(11vh,80px);border-radius:22px;background:linear-gradient(180deg,#4b4f58,#2a2c31);color:#ddd;font-size:28px;
+    box-shadow:0 5px 0 #18191c,0 8px 14px rgba(0,0,0,.3)}
+  .row{display:flex;gap:6vw;align-items:center;justify-content:center}
+  .sm{width:min(13vw,52px);aspect-ratio:1;border-radius:50%;background:#e6e7ec;box-shadow:0 3px 0 #a7aab3;font-size:22px}
+  .home{background:#e6e7ec;color:#3d8bff}
+  .num{width:min(15vw,60px);aspect-ratio:1;border-radius:50%;background:#e6e7ec;box-shadow:0 4px 0 #a7aab3;font-size:24px}
+  .tool{background:#2b2e35;color:#ddd;border-radius:12px;padding:10px 14px;font-size:14px;font-weight:600}
+  .wled{display:flex;gap:6px;margin-top:2px}.wled i{width:10px;height:6px;border-radius:2px;background:#bfc3cc}.wled i.on{background:#3d8bff;box-shadow:0 0 6px #3d8bff}
+  .motion{font-size:12px;opacity:.75;margin-top:8px}
   .logo{color:#555;font-weight:800;letter-spacing:.25em;font-size:13px;margin-top:-1vh}
 </style>
 </head>
@@ -59,10 +84,15 @@
 <!-- Pantalla de conexión -->
 <div id="join" class="screen on">
   <div class="wrap">
-    <h1>MANDO BUZZ</h1>
+    <h1>MANDOS</h1>
     <div class="sub">Escanea el código QR que sale en el emulador<br>o escribe el código de sala</div>
     <label>Código de sala</label>
     <input id="code" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="·····">
+    <label>Tipo de mando</label>
+    <div class="types" id="types">
+      <div class="ty" data-k="buzz">Buzz<small>Pulsador de concurso</small></div>
+      <div class="ty" data-k="wii">Wii<small>Movimiento y apuntado</small></div>
+    </div>
     <label>Jugador</label>
     <div class="players" id="players">
       <div class="pl" data-p="1">1</div><div class="pl" data-p="2">2</div><div class="pl" data-p="3">3</div><div class="pl" data-p="4">4</div>
@@ -88,6 +118,26 @@
   </div>
 </div>
 
+<!-- Wiimote -->
+<div id="wpad" class="screen">
+  <div class="top"><div><span class="dot" id="wdot"></span><span id="wst">Conectando…</span></div>
+    <div class="pid" id="wpid">WII 1</div><button class="exit" id="wexit">Salir</button></div>
+  <div class="wbody">
+    <div class="dpad"><button class="wb u" data-w="up">↑</button><button class="wb d" data-w="down">↓</button>
+      <button class="wb l" data-w="left">←</button><button class="wb r" data-w="right">→</button><div class="c"></div></div>
+    <button class="wb" id="wA" data-w="a">A</button>
+    <button class="wb" id="wB" data-w="b">B</button>
+    <div class="row"><button class="wb sm" data-w="minus">−</button><button class="wb sm home" data-w="home">⌂</button><button class="wb sm" data-w="plus">+</button></div>
+    <div class="row"><button class="wb num" data-w="one">1</button><button class="wb num" data-w="two">2</button></div>
+    <div class="wled" id="wled"><i></i><i></i><i></i><i></i></div>
+  </div>
+  <div class="row" style="margin-top:12px;gap:10px">
+    <button class="wb tool" data-w="center">◎ Centrar puntero</button>
+    <button class="wb tool" data-w="shake">≋ Agitar</button>
+  </div>
+  <div class="motion" id="motion">Sensores: —</div>
+</div>
+
 <script>
 "use strict";
 function ls(k,d){ try{ var v=localStorage.getItem("mb."+k); return v===null?d:v; }catch(e){ return d; } }
@@ -97,6 +147,12 @@ var params = new URLSearchParams(location.search);
 var codeEl = document.getElementById("code"), msg = document.getElementById("msg");
 codeEl.value = (params.get("c") || ls("code","")).toUpperCase();
 var player = parseInt(params.get("p") || ls("player","1"),10) || 1;
+var kind = (params.get("k") || ls("kind","buzz")) === "wii" ? "wii" : "buzz";
+function paintTypes(){ document.querySelectorAll(".ty").forEach(function(el){ el.classList.toggle("sel", el.dataset.k===kind); }); }
+document.getElementById("types").addEventListener("click", function(e){
+  var el = e.target.closest(".ty"); if(!el) return; kind = el.dataset.k; paintTypes(); buzz(15);
+});
+paintTypes();
 
 function paintPlayers(){
   document.querySelectorAll(".pl").forEach(function(el){ el.classList.toggle("sel", +el.dataset.p===player); });
@@ -112,15 +168,19 @@ function buzz(ms){ try{ if(navigator.vibrate) navigator.vibrate(ms); }catch(e){}
 var peer = null, conn = null, wantConnected = false, retryTimer = null, wakeLock = null;
 var dot = document.getElementById("dot"), st = document.getElementById("st");
 
-function setStatus(ok, text){ dot.classList.toggle("ok", ok); st.textContent = text; }
+var wdot = document.getElementById("wdot"), wst = document.getElementById("wst");
+function setStatus(ok, text){ dot.classList.toggle("ok", ok); st.textContent = text; wdot.classList.toggle("ok", ok); wst.textContent = text; }
 
 function connect(){
   var code = codeEl.value.trim().toUpperCase().replace(/[^A-Z0-9]/g,"");
   if(code.length < 4){ msg.textContent = "Escribe el código que sale en la pantalla del PC."; return; }
   if(typeof Peer === "undefined"){ msg.textContent = "No se pudo cargar la conexión. Revisa que tengas internet."; return; }
-  ss("code", code); ss("player", String(player));
+  ss("code", code); ss("player", String(player)); ss("kind", kind);
   document.getElementById("pid").textContent = "JUGADOR " + player;
-  show("pad"); wantConnected = true; keepAwake();
+  document.getElementById("wpid").textContent = "WII " + player;
+  document.querySelectorAll("#wled i").forEach(function(el,i){ el.classList.toggle("on", i===player-1); });
+  if(kind === "wii"){ startMotion(); show("wpad"); } else show("pad");
+  wantConnected = true; keepAwake();
   openPeer(code);
 }
 function openPeer(code){
@@ -141,7 +201,7 @@ function dial(code){
   conn = peer.connect("emups-buzz-" + code, {reliable:true});
   conn.on("open", function(){
     setStatus(true, "Conectado"); buzz([30,40,30]);
-    conn.send({t:"hello", p:player});
+    conn.send({t:"hello", p:player, k:kind});
   });
   conn.on("data", function(d){
     if(d && d.t === "kick"){ setStatus(false, d.msg || "Desconectado"); }
@@ -155,7 +215,7 @@ function scheduleRetry(code){
   retryTimer = setTimeout(function(){ if(wantConnected && !(conn && conn.open)) openPeer(code); }, 2500);
 }
 function send(b, down){
-  if(conn && conn.open){ try{ conn.send({t:"b", p:player, b:b, d:down?1:0}); }catch(e){} }
+  if(conn && conn.open){ try{ conn.send({t:"b", p:player, k:"buzz", b:b, d:down?1:0}); }catch(e){} }
 }
 
 // ---------- Botones (multitáctil) ----------
@@ -175,13 +235,77 @@ document.querySelectorAll(".btn").forEach(function(el){
 function show(id){ document.querySelectorAll(".screen").forEach(function(s){ s.classList.toggle("on", s.id===id); }); }
 document.getElementById("go").addEventListener("click", connect);
 codeEl.addEventListener("keydown", function(e){ if(e.key==="Enter") connect(); });
-document.getElementById("exit").addEventListener("click", function(){
+function leave(){
   wantConnected = false; clearTimeout(retryTimer);
   Object.keys(held).forEach(function(b){ if(held[b]) send(b,false); held[b]=false; });
   if(conn){ try{ conn.close(); }catch(e){} } conn = null;
   if(wakeLock){ try{ wakeLock.release(); }catch(e){} wakeLock = null; }
+  stopMotion(); wstate.b1 = 0; wstate.b2 = 0; wstate.h = 0;
   show("join");
+}
+document.getElementById("exit").addEventListener("click", leave);
+document.getElementById("wexit").addEventListener("click", leave);
+// ---------- Wiimote ----------
+// Bits DSU: b1 = Izq 0x80, Abajo 0x40, Der 0x20, Arriba 0x10, Options 0x08 (HOME), R3 0x04 (+), L3 0x02 (-)
+//           b2 = Square 0x80 (2), Cross 0x40 (B), Circle 0x20 (A), Triangle 0x10 (1), R1 0x08 (agitar), L1 0x04 (centrar)
+var WBITS = {left:[1,0x80], down:[1,0x40], right:[1,0x20], up:[1,0x10], home:[1,0x08], plus:[1,0x04], minus:[1,0x02],
+             two:[2,0x80], b:[2,0x40], a:[2,0x20], one:[2,0x10], shake:[2,0x08], center:[2,0x04]};
+var wstate = {b1:0, b2:0, h:0, a:[0,1,0], g:[0,0,0]};
+var isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+var invX = ls("invX","0")==="1", invY = ls("invY","0")==="1";
+var lastSend = 0, motionOn = false, motionCount = 0;
+function wsend(force){
+  var now = performance.now();
+  if(!force && now - lastSend < 14) return;
+  lastSend = now;
+  if(conn && conn.open){ try{ conn.send({t:"w", p:player, k:"wii", b1:wstate.b1, b2:wstate.b2, h:wstate.h, a:wstate.a, g:wstate.g}); }catch(e){} }
+}
+function r3(v){ return Math.round(v*1000)/1000; }
+function onMotion(e){
+  var ag = e.accelerationIncludingGravity, rr = e.rotationRate;
+  if(!ag) return;
+  var sgn = isIOS ? -1 : 1, G = 9.80665;
+  var px = (ag.x||0)*sgn, py = (ag.y||0)*sgn, pz = (ag.z||0)*sgn;
+  // Móvil plano, pantalla hacia arriba y la parte de arriba apuntando a la tele (como un Wiimote)
+  wstate.a = [r3(px/G), r3(pz/G), r3(-py/G)];
+  if(rr){
+    var pitch = rr.beta||0, yaw = rr.alpha||0, roll = -(rr.gamma||0);
+    if(invX) yaw = -yaw;
+    if(invY) pitch = -pitch;
+    wstate.g = [r3(pitch), r3(yaw), r3(roll)];
+  }
+  motionCount++;
+  wsend(false);
+}
+function startMotion(){
+  var go = function(){ if(!motionOn){ window.addEventListener("devicemotion", onMotion); motionOn = true; } };
+  try{
+    if(typeof DeviceMotionEvent !== "undefined" && typeof DeviceMotionEvent.requestPermission === "function"){
+      DeviceMotionEvent.requestPermission().then(function(r){ if(r === "granted") go(); else motionMsg("Permiso de movimiento denegado"); }).catch(function(){ motionMsg("Sin permiso de movimiento"); });
+    } else go();
+  }catch(e){ motionMsg("Sensores no disponibles"); }
+}
+function stopMotion(){ if(motionOn){ window.removeEventListener("devicemotion", onMotion); motionOn = false; } }
+function motionMsg(t){ document.getElementById("motion").textContent = t; }
+setInterval(function(){
+  if(document.getElementById("wpad").classList.contains("on")){
+    motionMsg(motionCount > 0 ? "Sensores: activos · " + motionCount + " Hz" : "Sensores: sin datos (¿navegador sin permiso?)");
+    motionCount = 0;
+    if(!motionOn) wsend(true);
+  }
+}, 1000);
+var wheld = {};
+document.querySelectorAll("[data-w]").forEach(function(el){
+  var w = el.dataset.w, bit = WBITS[w];
+  function down(e){ e.preventDefault(); if(wheld[w]) return; wheld[w]=true; el.classList.add("press");
+    if(bit[0]===1) wstate.b1 |= bit[1]; else wstate.b2 |= bit[1]; buzz(w==="a"||w==="b"?18:10); wsend(true); }
+  function up(e){ if(e) e.preventDefault(); if(!wheld[w]) return; wheld[w]=false; el.classList.remove("press");
+    if(bit[0]===1) wstate.b1 &= ~bit[1]; else wstate.b2 &= ~bit[1]; wsend(true); }
+  el.addEventListener("pointerdown", function(e){ try{ el.setPointerCapture(e.pointerId); }catch(_){} down(e); });
+  el.addEventListener("pointerup", up); el.addEventListener("pointercancel", up); el.addEventListener("lostpointercapture", up);
+  el.addEventListener("contextmenu", function(e){ e.preventDefault(); });
 });
+
 function keepAwake(){
   try{ if("wakeLock" in navigator) navigator.wakeLock.request("screen").then(function(l){ wakeLock = l; }).catch(function(){}); }catch(e){}
   try{ var de = document.documentElement; if(de.requestFullscreen) de.requestFullscreen().catch(function(){}); }catch(e){}
