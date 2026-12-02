@@ -179,7 +179,7 @@ function connect(){
   document.getElementById("pid").textContent = "JUGADOR " + player;
   document.getElementById("wpid").textContent = "WII " + player;
   document.querySelectorAll("#wled i").forEach(function(el,i){ el.classList.toggle("on", i===player-1); });
-  if(kind === "wii"){ startMotion(); show("wpad"); } else show("pad");
+  if(kind === "wii"){ quat = [1,0,0,0]; ori.t = 0; startMotion(); show("wpad"); } else show("pad");
   wantConnected = true; keepAwake();
   openPeer(code);
 }
@@ -254,12 +254,12 @@ var wstate = {b1:0, b2:0, h:0, a:[0,1,0], g:[0,0,0]};
 var isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 var invX = ls("invX","0")==="1", invY = ls("invY","0")==="1";
 var lastSend = 0, motionOn = false, motionCount = 0;
-var ori = {yaw:0, pitch:0, t:0};
+var ori = {t:0}, quat = [1,0,0,0];  // orientación completa del móvil (cuaternión w,x,y,z)
 function wsend(force){
   var now = performance.now();
   if(!force && now - lastSend < 14) return;
   lastSend = now;
-  if(conn && conn.open){ try{ conn.send({t:"w", p:player, k:"wii", b1:wstate.b1, b2:wstate.b2, h:wstate.h, a:wstate.a, g:wstate.g, o:[Math.round(ori.yaw*100)/100, Math.round(ori.pitch*100)/100]}); }catch(e){} }
+  if(conn && conn.open){ try{ conn.send({t:"w", p:player, k:"wii", b1:wstate.b1, b2:wstate.b2, h:wstate.h, a:wstate.a, g:wstate.g, q:quat.map(function(v){ return Math.round(v*10000)/10000; })}); }catch(e){} }
 }
 function r3(v){ return Math.round(v*1000)/1000; }
 function onMotion(e){
@@ -275,15 +275,21 @@ function onMotion(e){
     if(invY) pitch = -pitch;
     wstate.g = [r3(pitch), r3(yaw), r3(roll)];
   }
-  // Orientación para el puntero: giro horizontal integrando el giroscopio,
-  // inclinación vertical mezclando giroscopio y gravedad (filtro complementario)
+  // Orientación para el puntero: se integra el giroscopio en un cuaternión (ejes del móvil)
   var now = performance.now(), dt = ori.t ? (now - ori.t)/1000 : 0; ori.t = now;
   if(dt > 0.1) dt = 0.1;
-  var pitchAcc = Math.atan2(py, pz) * 180 / Math.PI;
-  if(rr){
-    ori.yaw += (rr.alpha||0) * dt;
-    ori.pitch = 0.96 * (ori.pitch + (rr.beta||0) * dt) + 0.04 * pitchAcc;
-  } else ori.pitch = pitchAcc;
+  if(rr && dt > 0){
+    var D = Math.PI/180, wx = (rr.beta||0)*D, wy = (rr.gamma||0)*D, wz = (rr.alpha||0)*D;
+    var ang = Math.sqrt(wx*wx+wy*wy+wz*wz)*dt;
+    if(ang > 1e-9){
+      var k = Math.sin(ang/2)/(ang/dt), dq = [Math.cos(ang/2), wx*k, wy*k, wz*k], q = quat;
+      quat = [q[0]*dq[0]-q[1]*dq[1]-q[2]*dq[2]-q[3]*dq[3],
+              q[0]*dq[1]+q[1]*dq[0]+q[2]*dq[3]-q[3]*dq[2],
+              q[0]*dq[2]-q[1]*dq[3]+q[2]*dq[0]+q[3]*dq[1],
+              q[0]*dq[3]+q[1]*dq[2]-q[2]*dq[1]+q[3]*dq[0]];
+      var n = Math.hypot(quat[0],quat[1],quat[2],quat[3]); quat = quat.map(function(v){ return v/n; });
+    }
+  }
   motionCount++;
   wsend(false);
 }
