@@ -311,7 +311,8 @@ setInterval(function(){
   }
 }, 1000);
 var wheld = {};
-document.querySelectorAll("[data-w]:not(.dpad .wb)").forEach(function(el){
+Array.prototype.forEach.call(document.querySelectorAll("[data-w]"), function(el){
+  if(el.parentNode && el.parentNode.className && String(el.parentNode.className).indexOf("dpad") >= 0) return; // la cruceta va aparte
   var w = el.dataset.w, bit = WBITS[w];
   function down(e){ e.preventDefault(); if(wheld[w]) return; wheld[w]=true; el.classList.add("press");
     if(bit[0]===1) wstate.b1 |= bit[1]; else wstate.b2 |= bit[1]; buzz(w==="a"||w==="b"?18:10); wsend(true); }
@@ -324,7 +325,7 @@ document.querySelectorAll("[data-w]:not(.dpad .wb)").forEach(function(el){
 
 // Cruceta: se lee la dirección según dónde está el dedo, así al deslizarlo de una flecha a otra
 // se suelta la anterior y se pulsa la nueva (también diagonales).
-(function(){
+try{ (function(){
   var pad = document.querySelector(".dpad"), dirs = {up:false, down:false, left:false, right:false}, active = {};
   function setDir(name, on){
     if(dirs[name] === on) return; dirs[name] = on;
@@ -352,7 +353,7 @@ document.querySelectorAll("[data-w]:not(.dpad .wb)").forEach(function(el){
   pad.addEventListener("pointerup", end); pad.addEventListener("pointercancel", end); pad.addEventListener("lostpointercapture", end);
   pad.addEventListener("contextmenu", function(e){ e.preventDefault(); });
   window.releaseDpad = function(){ active = {}; update(); };
-})();
+})(); }catch(err){ /* si algo falla en la cruceta, el resto del mando sigue funcionando */ }
 
 function keepAwake(){
   try{ if("wakeLock" in navigator) navigator.wakeLock.request("screen").then(function(l){ wakeLock = l; }).catch(function(){}); }catch(e){}
