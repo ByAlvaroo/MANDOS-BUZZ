@@ -254,11 +254,12 @@ var wstate = {b1:0, b2:0, h:0, a:[0,1,0], g:[0,0,0]};
 var isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 var invX = ls("invX","0")==="1", invY = ls("invY","0")==="1";
 var lastSend = 0, motionOn = false, motionCount = 0;
+var ori = {yaw:0, pitch:0, t:0};
 function wsend(force){
   var now = performance.now();
   if(!force && now - lastSend < 14) return;
   lastSend = now;
-  if(conn && conn.open){ try{ conn.send({t:"w", p:player, k:"wii", b1:wstate.b1, b2:wstate.b2, h:wstate.h, a:wstate.a, g:wstate.g}); }catch(e){} }
+  if(conn && conn.open){ try{ conn.send({t:"w", p:player, k:"wii", b1:wstate.b1, b2:wstate.b2, h:wstate.h, a:wstate.a, g:wstate.g, o:[Math.round(ori.yaw*100)/100, Math.round(ori.pitch*100)/100]}); }catch(e){} }
 }
 function r3(v){ return Math.round(v*1000)/1000; }
 function onMotion(e){
@@ -274,6 +275,15 @@ function onMotion(e){
     if(invY) pitch = -pitch;
     wstate.g = [r3(pitch), r3(yaw), r3(roll)];
   }
+  // Orientación para el puntero: giro horizontal integrando el giroscopio,
+  // inclinación vertical mezclando giroscopio y gravedad (filtro complementario)
+  var now = performance.now(), dt = ori.t ? (now - ori.t)/1000 : 0; ori.t = now;
+  if(dt > 0.1) dt = 0.1;
+  var pitchAcc = Math.atan2(py, pz) * 180 / Math.PI;
+  if(rr){
+    ori.yaw += (rr.alpha||0) * dt;
+    ori.pitch = 0.96 * (ori.pitch + (rr.beta||0) * dt) + 0.04 * pitchAcc;
+  } else ori.pitch = pitchAcc;
   motionCount++;
   wsend(false);
 }
