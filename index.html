@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Mando Buzz</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#111">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.json">
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<style>
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%;background:radial-gradient(ellipse at 50% 20%,#2a2a33,#0b0b0f 70%);color:#fff;
+    font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow:hidden;user-select:none;-webkit-user-select:none;touch-action:none}
+  .screen{position:fixed;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;padding:env(safe-area-inset-top) 16px env(safe-area-inset-bottom)}
+  .screen.on{display:flex}
+  h1{font-weight:300;letter-spacing:.2em;font-size:22px;margin:0 0 6px}
+  .sub{opacity:.6;font-size:14px;margin-bottom:26px;text-align:center}
+  label{font-size:13px;opacity:.7;align-self:flex-start;margin:0 0 6px 4px}
+  .wrap{width:100%;max-width:360px;display:flex;flex-direction:column;align-items:center}
+  input{width:100%;font-size:30px;text-align:center;letter-spacing:.3em;text-transform:uppercase;padding:12px;border-radius:14px;
+    border:1px solid #444;background:#16161c;color:#fff;outline:none;margin-bottom:22px}
+  input:focus{border-color:#888}
+  .players{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;width:100%;margin-bottom:26px}
+  .pl{aspect-ratio:1;border-radius:50%;border:3px solid #333;background:#1a1a20;font-size:26px;font-weight:600;color:#bbb;display:flex;align-items:center;justify-content:center}
+  .pl.sel{border-color:#ff3b30;color:#fff;background:#3a1210;box-shadow:0 0 16px rgba(255,59,48,.5)}
+  .go{width:100%;font-size:20px;padding:16px;border:none;border-radius:14px;background:#ff3b30;color:#fff;font-weight:600;letter-spacing:.05em}
+  .go:active{transform:scale(.98)}
+  .msg{margin-top:18px;min-height:22px;font-size:14px;opacity:.8;text-align:center}
+  /* ---- Mando ---- */
+  #pad{justify-content:space-between;padding-top:calc(env(safe-area-inset-top) + 14px);padding-bottom:calc(env(safe-area-inset-bottom) + 18px)}
+  .top{width:100%;display:flex;justify-content:space-between;align-items:center;font-size:14px;opacity:.85}
+  .dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:#f33;margin-right:6px;vertical-align:middle}
+  .dot.ok{background:#3c3}
+  .pid{font-weight:700;letter-spacing:.1em}
+  .exit{background:none;border:1px solid #555;color:#ccc;border-radius:10px;padding:6px 12px;font-size:13px}
+  .body{flex:1;width:100%;max-width:420px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3.2vh;
+    background:linear-gradient(180deg,#e9e9ee,#b9bac2);border-radius:44px 44px 120px 120px;margin:14px 0 0;padding:4vh 9% 5vh;
+    box-shadow:inset 0 -8px 20px rgba(0,0,0,.25),0 10px 40px rgba(0,0,0,.6)}
+  .btn{width:100%;border:none;position:relative;color:transparent;transition:transform .05s, filter .05s}
+  .btn.press{transform:translateY(4px) scale(.985);filter:brightness(1.25)}
+  #red{width:min(62vw,250px);aspect-ratio:1;border-radius:50%;flex:none;
+    background:radial-gradient(circle at 38% 30%,#ff8a80 0%,#ff2b20 35%,#b10e08 75%,#7d0603 100%);
+    box-shadow:0 8px 0 #5a0402,0 14px 22px rgba(0,0,0,.45),inset 0 -10px 22px rgba(0,0,0,.35)}
+  #red.press{box-shadow:0 3px 0 #5a0402,0 6px 12px rgba(0,0,0,.45),inset 0 -6px 16px rgba(0,0,0,.35),0 0 50px rgba(255,60,40,.9)}
+  .col{flex:1;min-height:46px;max-height:80px;border-radius:16px;box-shadow:0 6px 0 rgba(0,0,0,.35),0 8px 14px rgba(0,0,0,.3),inset 0 -6px 12px rgba(0,0,0,.2)}
+  .col.press{box-shadow:0 2px 0 rgba(0,0,0,.35),inset 0 -3px 8px rgba(0,0,0,.2)}
+  #blue{background:linear-gradient(180deg,#5ab0ff,#1565d8)}
+  #orange{background:linear-gradient(180deg,#ffb35c,#f0700a)}
+  #green{background:linear-gradient(180deg,#7be07b,#1f9e35)}
+  #yellow{background:linear-gradient(180deg,#fff17a,#e5c400)}
+  .cols{width:100%;flex:1;display:flex;flex-direction:column;gap:2.2vh;justify-content:center;max-height:52vh}
+  .logo{color:#555;font-weight:800;letter-spacing:.25em;font-size:13px;margin-top:-1vh}
+</style>
+</head>
+<body>
+
+<!-- Pantalla de conexión -->
+<div id="join" class="screen on">
+  <div class="wrap">
+    <h1>MANDO BUZZ</h1>
+    <div class="sub">Escanea el código QR que sale en el emulador<br>o escribe el código de sala</div>
+    <label>Código de sala</label>
+    <input id="code" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="·····">
+    <label>Jugador</label>
+    <div class="players" id="players">
+      <div class="pl" data-p="1">1</div><div class="pl" data-p="2">2</div><div class="pl" data-p="3">3</div><div class="pl" data-p="4">4</div>
+    </div>
+    <button class="go" id="go">CONECTAR</button>
+    <div class="msg" id="msg"></div>
+  </div>
+</div>
+
+<!-- Mando -->
+<div id="pad" class="screen">
+  <div class="top"><div><span class="dot" id="dot"></span><span id="st">Conectando…</span></div>
+    <div class="pid" id="pid">JUGADOR 1</div><button class="exit" id="exit">Salir</button></div>
+  <div class="body">
+    <button class="btn" id="red" data-b="red">rojo</button>
+    <div class="logo">BUZZ!</div>
+    <div class="cols">
+      <button class="btn col" id="blue" data-b="blue">azul</button>
+      <button class="btn col" id="orange" data-b="orange">naranja</button>
+      <button class="btn col" id="green" data-b="green">verde</button>
+      <button class="btn col" id="yellow" data-b="yellow">amarillo</button>
+    </div>
+  </div>
+</div>
+
+<script>
+"use strict";
+function ls(k,d){ try{ var v=localStorage.getItem("mb."+k); return v===null?d:v; }catch(e){ return d; } }
+function ss(k,v){ try{ localStorage.setItem("mb."+k,v); }catch(e){} }
+
+var params = new URLSearchParams(location.search);
+var codeEl = document.getElementById("code"), msg = document.getElementById("msg");
+codeEl.value = (params.get("c") || ls("code","")).toUpperCase();
+var player = parseInt(params.get("p") || ls("player","1"),10) || 1;
+
+function paintPlayers(){
+  document.querySelectorAll(".pl").forEach(function(el){ el.classList.toggle("sel", +el.dataset.p===player); });
+}
+document.getElementById("players").addEventListener("click", function(e){
+  var el = e.target.closest(".pl"); if(!el) return; player = +el.dataset.p; paintPlayers(); buzz(15);
+});
+paintPlayers();
+
+function buzz(ms){ try{ if(navigator.vibrate) navigator.vibrate(ms); }catch(e){} }
+
+// ---------- Conexión (WebRTC con PeerJS) ----------
+var peer = null, conn = null, wantConnected = false, retryTimer = null, wakeLock = null;
+var dot = document.getElementById("dot"), st = document.getElementById("st");
+
+function setStatus(ok, text){ dot.classList.toggle("ok", ok); st.textContent = text; }
+
+function connect(){
+  var code = codeEl.value.trim().toUpperCase().replace(/[^A-Z0-9]/g,"");
+  if(code.length < 4){ msg.textContent = "Escribe el código que sale en la pantalla del PC."; return; }
+  if(typeof Peer === "undefined"){ msg.textContent = "No se pudo cargar la conexión. Revisa que tengas internet."; return; }
+  ss("code", code); ss("player", String(player));
+  document.getElementById("pid").textContent = "JUGADOR " + player;
+  show("pad"); wantConnected = true; keepAwake();
+  openPeer(code);
+}
+function openPeer(code){
+  setStatus(false, "Conectando…");
+  if(conn){ try{ conn.close(); }catch(e){} conn = null; }
+  if(!peer || peer.destroyed){
+    peer = new Peer();
+    peer.on("open", function(){ dial(code); });
+    peer.on("error", function(err){
+      if(err && err.type === "peer-unavailable") setStatus(false, "Sala no encontrada. ¿Está abierto el emulador?");
+      else setStatus(false, "Error de conexión");
+      scheduleRetry(code);
+    });
+    peer.on("disconnected", function(){ try{ peer.reconnect(); }catch(e){} });
+  } else if(peer.open){ dial(code); }
+}
+function dial(code){
+  conn = peer.connect("emups-buzz-" + code, {reliable:true});
+  conn.on("open", function(){
+    setStatus(true, "Conectado"); buzz([30,40,30]);
+    conn.send({t:"hello", p:player});
+  });
+  conn.on("data", function(d){
+    if(d && d.t === "kick"){ setStatus(false, d.msg || "Desconectado"); }
+  });
+  conn.on("close", function(){ setStatus(false, "Desconectado. Reintentando…"); scheduleRetry(code); });
+  conn.on("error", function(){ scheduleRetry(code); });
+}
+function scheduleRetry(code){
+  if(!wantConnected) return;
+  clearTimeout(retryTimer);
+  retryTimer = setTimeout(function(){ if(wantConnected && !(conn && conn.open)) openPeer(code); }, 2500);
+}
+function send(b, down){
+  if(conn && conn.open){ try{ conn.send({t:"b", p:player, b:b, d:down?1:0}); }catch(e){} }
+}
+
+// ---------- Botones (multitáctil) ----------
+var held = {};
+document.querySelectorAll(".btn").forEach(function(el){
+  var b = el.dataset.b;
+  function down(e){ e.preventDefault(); if(held[b]) return; held[b]=true; el.classList.add("press"); send(b,true); buzz(b==="red"?25:12); }
+  function up(e){ if(e) e.preventDefault(); if(!held[b]) return; held[b]=false; el.classList.remove("press"); send(b,false); }
+  el.addEventListener("pointerdown", function(e){ try{ el.setPointerCapture(e.pointerId); }catch(_){} down(e); });
+  el.addEventListener("pointerup", up);
+  el.addEventListener("pointercancel", up);
+  el.addEventListener("lostpointercapture", up);
+  el.addEventListener("contextmenu", function(e){ e.preventDefault(); });
+});
+
+// ---------- Pantalla ----------
+function show(id){ document.querySelectorAll(".screen").forEach(function(s){ s.classList.toggle("on", s.id===id); }); }
+document.getElementById("go").addEventListener("click", connect);
+codeEl.addEventListener("keydown", function(e){ if(e.key==="Enter") connect(); });
+document.getElementById("exit").addEventListener("click", function(){
+  wantConnected = false; clearTimeout(retryTimer);
+  Object.keys(held).forEach(function(b){ if(held[b]) send(b,false); held[b]=false; });
+  if(conn){ try{ conn.close(); }catch(e){} } conn = null;
+  if(wakeLock){ try{ wakeLock.release(); }catch(e){} wakeLock = null; }
+  show("join");
+});
+function keepAwake(){
+  try{ if("wakeLock" in navigator) navigator.wakeLock.request("screen").then(function(l){ wakeLock = l; }).catch(function(){}); }catch(e){}
+  try{ var de = document.documentElement; if(de.requestFullscreen) de.requestFullscreen().catch(function(){}); }catch(e){}
+}
+document.addEventListener("visibilitychange", function(){ if(!document.hidden && wantConnected) keepAwake(); });
+
+// Si se abrió desde el QR (con código), entra directo
+if(params.get("c")) msg.textContent = "Elige tu jugador y pulsa Conectar.";
+</script>
+</body>
+</html>

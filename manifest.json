@@ -1,0 +1,9 @@
+{
+  "name": "Mando Buzz",
+  "short_name": "Mando Buzz",
+  "start_url": "./",
+  "display": "fullscreen",
+  "orientation": "portrait",
+  "background_color": "#0b0b0f",
+  "theme_color": "#111111"
+}
