@@ -318,7 +318,9 @@ function wsend(force){
   }
 }
 function r3(v){ return Math.round(v*1000)/1000; }
-function useAbs(){ return !!absQuat && (performance.now() - absTime) < 500; }
+// Una vez que el móvil ha dado orientación absoluta, se sigue usando aunque esté quieto
+// (algunos móviles solo la envían cuando cambia; antes, al quedarse quieto, saltaba al giroscopio y el punto se iba a una esquina)
+function useAbs(){ return !!absQuat; }
 function onMotion(e){
   var ag = e.accelerationIncludingGravity, rr = e.rotationRate;
   if(!ag) return;
@@ -432,6 +434,6 @@ document.addEventListener("visibilitychange", function(){ if(!document.hidden &&
 // Si se abrió desde el QR (con código), entra directo
 if(params.get("c")) msg.textContent = "Elige tu jugador y pulsa Conectar.";
 </script>
-<div id="ver" style="position:fixed;right:10px;bottom:calc(env(safe-area-inset-bottom) + 6px);font-size:11px;opacity:.55;pointer-events:none;z-index:99">v1.7</div>
+<div id="ver" style="position:fixed;right:10px;bottom:calc(env(safe-area-inset-bottom) + 6px);font-size:11px;opacity:.55;pointer-events:none;z-index:99">v1.8</div>
 </body>
 </html>
