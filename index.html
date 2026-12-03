@@ -165,7 +165,11 @@ paintPlayers();
 function buzz(ms){ try{ if(navigator.vibrate) navigator.vibrate(ms); }catch(e){} }
 
 // ---------- Conexión (WebRTC con PeerJS) ----------
-var peer = null, conn = null, wantConnected = false, retryTimer = null, wakeLock = null;
+var peer = null, conn = null, mconn = null, wantConnected = false, retryTimer = null, wakeLock = null;
+// conn  = canal fiable y en orden: saludo, botones (nunca se pierde una pulsación)
+// mconn = canal sin esperas para el movimiento del mando de Wii: si se pierde un paquete no se reenvía
+//         (el siguiente ya trae la posición nueva), así no se acumula retraso aunque la Wi-Fi vaya justa
+var seq = 0;
 var dot = document.getElementById("dot"), st = document.getElementById("st");
 
 var wdot = document.getElementById("wdot"), wst = document.getElementById("wst");
@@ -198,16 +202,38 @@ function openPeer(code){
   } else if(peer.open){ dial(code); }
 }
 function dial(code){
-  conn = peer.connect("emups-buzz-" + code, {reliable:true});
+  conn = peer.connect("emups-buzz-" + code, {reliable:true, serialization:"json", metadata:{ctl:1}});
   conn.on("open", function(){
     setStatus(true, "Conectado"); buzz([30,40,30]);
     conn.send({t:"hello", p:player, k:kind});
+    openMotion(code);
   });
   conn.on("data", function(d){
-    if(d && d.t === "kick"){ setStatus(false, d.msg || "Desconectado"); }
+    if(!d) return;
+    if(d.t === "kick"){ setStatus(false, d.msg || "Desconectado"); }
+    else if(d.t === "assign" && d.p >= 1 && d.p <= 4){ setPlayer(+d.p); }
   });
   conn.on("close", function(){ setStatus(false, "Desconectado. Reintentando…"); scheduleRetry(code); });
   conn.on("error", function(){ scheduleRetry(code); });
+}
+function openMotion(code){
+  if(kind !== "wii") return;
+  if(mconn){ try{ mconn.close(); }catch(e){} mconn = null; }
+  var mc = peer.connect("emups-buzz-" + code, {reliable:false, serialization:"json", metadata:{motion:1}});
+  mconn = mc;
+  mc.on("close", function(){
+    if(mconn === mc) mconn = null;
+    setTimeout(function(){ if(wantConnected && !mconn && conn && conn.open) openMotion(code); }, 1000);
+  });
+  mc.on("error", function(){});
+}
+function setPlayer(p){
+  player = p;
+  document.getElementById("pid").textContent = "JUGADOR " + p;
+  document.getElementById("wpid").textContent = "WII " + p;
+  document.querySelectorAll("#wled i").forEach(function(el,i){ el.classList.toggle("on", i===p-1); });
+  paintPlayers();
+  setStatus(true, "Conectado como " + (kind === "wii" ? "Wii " : "jugador ") + p);
 }
 function scheduleRetry(code){
   if(!wantConnected) return;
@@ -238,6 +264,7 @@ codeEl.addEventListener("keydown", function(e){ if(e.key==="Enter") connect(); }
 function leave(){
   wantConnected = false; clearTimeout(retryTimer);
   Object.keys(held).forEach(function(b){ if(held[b]) send(b,false); held[b]=false; });
+  if(mconn){ try{ mconn.close(); }catch(e){} } mconn = null;
   if(conn){ try{ conn.close(); }catch(e){} } conn = null;
   if(wakeLock){ try{ wakeLock.release(); }catch(e){} wakeLock = null; }
   stopMotion(); if(window.releaseDpad) releaseDpad(); wstate.b1 = 0; wstate.b2 = 0; wstate.h = 0;
@@ -270,9 +297,20 @@ function onAbsOrientation(e){
 }
 function wsend(force){
   var now = performance.now();
-  if(!force && now - lastSend < 14) return;
+  if(!force && now - lastSend < 15) return;      // ~60 envíos por segundo como máximo
   lastSend = now;
-  if(conn && conn.open){ try{ conn.send({t:"w", p:player, k:"wii", b1:wstate.b1, b2:wstate.b2, h:wstate.h, a:wstate.a, g:wstate.g, q:(useAbs() ? absQuat : quat).map(function(v){ return Math.round(v*10000)/10000; }), abs: useAbs() ? 1 : 0}); }catch(e){} }
+  var m = {t:"w", n:++seq, p:player, k:"wii", b1:wstate.b1, b2:wstate.b2, h:wstate.h, a:wstate.a,
+           g:wstate.g.map(function(v){ return Math.round(v*10)/10; }),
+           q:(useAbs() ? absQuat : quat).map(function(v){ return Math.round(v*10000)/10000; }), abs: useAbs() ? 1 : 0};
+  // Cambio de botones: también por el canal fiable (no se pierde nunca)
+  if(force && conn && conn.open){ try{ conn.send(m); }catch(e){} }
+  if(mconn && mconn.open){
+    var dc = mconn.dataChannel;
+    if(force || !dc || dc.bufferedAmount < 2048){ try{ mconn.send(m); }catch(e){} }   // si la red va lenta, se descarta lo viejo
+  } else if(!force && conn && conn.open){
+    var dc2 = conn.dataChannel;
+    if(!dc2 || dc2.bufferedAmount < 1024){ try{ conn.send(m); }catch(e){} }
+  }
 }
 function r3(v){ return Math.round(v*1000)/1000; }
 function useAbs(){ return !!absQuat && (performance.now() - absTime) < 500; }
@@ -323,6 +361,8 @@ function startMotion(){
 function stopMotion(){ if(motionOn){ window.removeEventListener("devicemotion", onMotion);
   window.removeEventListener("deviceorientationabsolute", onAbsOrientation); window.removeEventListener("deviceorientation", onAbsOrientation); motionOn = false; } }
 function motionMsg(t){ document.getElementById("motion").textContent = t; }
+// Latido: aunque el móvil esté quieto se envía el estado cada 100 ms (botones mantenidos y Wi-Fi despierta)
+setInterval(function(){ if(wantConnected && kind === "wii" && performance.now() - lastSend > 90) wsend(false); }, 100);
 setInterval(function(){
   if(document.getElementById("wpad").classList.contains("on")){
     motionMsg(motionCount > 0 ? "Sensores: activos · " + motionCount + " Hz · " + (useAbs() ? "orientación absoluta" : "solo giroscopio") : "Sensores: sin datos (¿navegador sin permiso?)");
@@ -334,10 +374,13 @@ var wheld = {};
 Array.prototype.forEach.call(document.querySelectorAll("[data-w]"), function(el){
   if(el.parentNode && el.parentNode.className && String(el.parentNode.className).indexOf("dpad") >= 0) return; // la cruceta va aparte
   var w = el.dataset.w, bit = WBITS[w];
-  function down(e){ e.preventDefault(); if(wheld[w]) return; wheld[w]=true; el.classList.add("press");
+  function down(e){ e.preventDefault(); if(wheld[w]) return; wheld[w]=true; downAt = performance.now(); el.classList.add("press");
     if(bit[0]===1) wstate.b1 |= bit[1]; else wstate.b2 |= bit[1]; buzz(w==="a"||w==="b"?18:10); wsend(true); }
+  var downAt = 0;
+  function release(){ if(wheld[w]) return; if(bit[0]===1) wstate.b1 &= ~bit[1]; else wstate.b2 &= ~bit[1]; wsend(true); }
   function up(e){ if(e) e.preventDefault(); if(!wheld[w]) return; wheld[w]=false; el.classList.remove("press");
-    if(bit[0]===1) wstate.b1 &= ~bit[1]; else wstate.b2 &= ~bit[1]; wsend(true); }
+    var dur = performance.now() - downAt;
+    if(dur < 60) setTimeout(release, 60 - dur); else release(); }   // una pulsación dura al menos 60 ms para que el juego la vea
   el.addEventListener("pointerdown", function(e){ try{ el.setPointerCapture(e.pointerId); }catch(_){} down(e); });
   el.addEventListener("pointerup", up); el.addEventListener("pointercancel", up); el.addEventListener("lostpointercapture", up);
   el.addEventListener("contextmenu", function(e){ e.preventDefault(); });
